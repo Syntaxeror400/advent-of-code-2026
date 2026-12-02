@@ -25,7 +25,7 @@ all : $(BINS)
 $(BIN_DIR)/%: $(BUILD_DIR)/%.o
 	@echo "\n"Linking $@ ...
 	@mkdir -p $(dir $@)
-	@$(CXX) $(OBJS) -o $@ $(LDFLAGS)
+	@$(CXX) $< -o $@ $(LDFLAGS)
 	@echo Done !
 
 # Build step for C++ source
