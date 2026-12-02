@@ -8,6 +8,10 @@
 #include <utility>
 #include <vector>
 
+inline std::string getInputName(int day){
+	return "inputs/day_"+std::to_string(day)+".txt";
+}
+
 inline std::vector<int> readIntList(const std::string& filename){
 	std::vector<int> ret {};
 	std::ifstream file {filename};
@@ -26,8 +30,22 @@ inline std::vector<int> readIntList(const std::string& filename){
 	return ret;
 }
 
-inline std::string getInputName(int day){
-	return "inputs/day_"+std::to_string(day)+".txt";
+inline std::vector<std::string> readAllFile(const std::string& filename){
+	std::vector<std::string> ret {};
+	std::ifstream file {filename};
+	std::string line;
+
+	if( ! file.good() || !file.is_open() )
+		throw std::runtime_error("Could not read file "+filename);
+
+	std::getline(file, line);
+	while (file.good()) {
+		ret.push_back(line);
+		std::getline(file, line);
+	}
+
+	file.close();
+	return ret;
 }
 
 /**
