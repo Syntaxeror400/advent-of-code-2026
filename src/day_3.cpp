@@ -9,8 +9,12 @@ static const char tree_char = '#';
 typedef pair<int,int> point;
 typedef vector<vector<point>> point_list;
 
+bool isOOB(int dx, int dy, point start, point bounds){
+	return start.first + dx < 0 || start.second + dy < 0 || start.first + dx >= bounds.first || start.second +dy >= bounds.second;
+}
+
 // Creates a vector containing each set of points making a valid square, packaged as a vector of pair
-point_list getSquareList(int delta){
+point_list getSquareList(int delta, point start, point bounds){
 	point_list ret;
 	vector<point> temp;
 	int x,y;
@@ -22,40 +26,21 @@ point_list getSquareList(int delta){
 
 		x += delta - i;
 		y += i;
+		if( isOOB(x,y, start, bounds) ) continue;
 		temp.emplace_back(x,y);
 		x -= i;
 		y += delta - i;
+		if( isOOB(x,y, start, bounds) ) continue;
 		temp.emplace_back(x,y);
 		x -= delta - i;
 		y -= i;
+		if( isOOB(x,y, start, bounds) ) continue;
 		temp.emplace_back(x,y);
 
 		ret.emplace_back(temp);	// Ensures copy
 	}
 
 	return ret;
-}
-
-void removeOOBSquares(point_list& squares, point start, point bounds){
-	bool to_remove;
-	point_list::const_iterator sq_it = squares.cbegin();
-
-	do{
-		to_remove = false;
-		for( const auto& corners : *sq_it )
-			if(	start.first + corners.first < 0 || start.second + corners.second < 0 ||
-				start.first + corners.first >= bounds.first || start.second + corners.second >= bounds.second
-			){
-				to_remove = true;
-				break;
-			}
-
-		// Update iterator to next value
-		if( to_remove )
-			sq_it = squares.erase(sq_it);
-		else
-			sq_it++;
-	}while( sq_it < squares.cend() );
 }
 
 int main(){
@@ -91,8 +76,7 @@ int main(){
 	n_squares=0;
 	for( const point& tree : all_trees ){
 		for( int delta=1; delta < max_square_size; delta++ ){
-			squares = getSquareList(delta);
-			removeOOBSquares(squares, tree, {size_x,size_y});
+			squares = getSquareList(delta, tree, {size_x,size_y});
 
 			if( squares.size() == 0 )
 				break;		// No orientation leads to valid squares for this delta or above
