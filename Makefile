@@ -33,6 +33,7 @@ $(BIN_DIR)/%: $(BUILD_DIR)/days/%.o $(COMMON_OBJS)
 	@$(CXX) $^ -o $@
 	@echo "Done !\n"
 
+.SECONDARY:
 # Build step for C++ source
 $(BUILD_DIR)/%.o: $(SRC_DIRS)/%.cpp
 	@echo Building $@ ...

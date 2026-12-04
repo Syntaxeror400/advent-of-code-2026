@@ -1,4 +1,5 @@
 #include "../common/utils.hpp"
+#include "../common/chrono.hpp"
 
 #include <cstddef>
 #include <ostream>
@@ -47,6 +48,7 @@ void parseRobotProgram(const string& program){
 }
 
 int main(){
+	Chrono chrono;
 	cout << "Advent Code - Day 2 !\n" << endl;
 
 	string original_program = readAllFile(getInputName(2))[0];
@@ -71,4 +73,5 @@ int main(){
 		new_program.append(instruction_count[c], c);
 
 	parseRobotProgram(new_program);
+	cout << "Done in " << chrono.getTime() << " s" << endl;
 }

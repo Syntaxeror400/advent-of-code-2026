@@ -1,10 +1,13 @@
 #include "../common/utils.hpp"
+#include "../common/chrono.hpp"
+
 #include <ostream>
 #include <set>
 
 using namespace std;
 
 int main(){
+	Chrono chrono;
 	cout << "Advent Code - Day 1 !\n" << endl;
 
 	vector<int> id_list = readIntList(getInputName(1));
@@ -65,4 +68,5 @@ int main(){
 	for( int i : top_list )
 		running_mult*=i;
 	cout << "Multiplication of the bottom "<<N<<" entries in the inventory : "<<running_mult << endl;
+	cout << "Done in " << chrono.getTime() << " s" << endl;
 }

@@ -1,6 +1,7 @@
 #include "../common/utils.hpp"
-#include <vector>
+#include "../common/chrono.hpp"
 
+#include <vector>
 
 using namespace std;
 
@@ -44,6 +45,7 @@ point_list getSquareList(int delta, point start, point bounds){
 }
 
 int main(){
+	Chrono chrono;
 	cout << "Advent Code - Day 3 !\n" << endl;
 
 	vector<point> all_trees {};
@@ -95,4 +97,5 @@ int main(){
 	}
 
 	cout << "Found "<<n_squares<< " squares."<< endl;
+	cout << "Done in " << chrono.getTime() << " s" << endl;
 }
