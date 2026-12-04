@@ -1,52 +1,21 @@
 #pragma once
 
-#include <fstream>
 #include <iostream>
 #include <map>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
+// Retruns the standard path to the puzzle input
 inline std::string getInputName(int day){
 	return "inputs/day_"+std::to_string(day)+".txt";
 }
 
-inline std::vector<int> readIntList(const std::string& filename){
-	std::vector<int> ret {};
-	std::ifstream file {filename};
-	std::string line;
+// Reads an int list from a file (expected on one line)
+std::vector<int> readIntList(const std::string &filename);
 
-	if( ! file.good() || !file.is_open() )
-		throw std::runtime_error("Could not read file "+filename);
-
-	std::getline(file, line);
-	while (file.good()) {
-		ret.push_back(std::stoi(line));
-		std::getline(file, line);
-	}
-
-	file.close();
-	return ret;
-}
-
-inline std::vector<std::string> readAllFile(const std::string& filename){
-	std::vector<std::string> ret {};
-	std::ifstream file {filename};
-	std::string line;
-
-	if( ! file.good() || !file.is_open() )
-		throw std::runtime_error("Could not read file "+filename);
-
-	std::getline(file, line);
-	while (file.good()) {
-		ret.push_back(line);
-		std::getline(file, line);
-	}
-
-	file.close();
-	return ret;
-}
+// Retruns each line of a file as an item in an array
+std::vector<std::string> readAllFile(const std::string &filename);
 
 /**
  * Template generic print for an array type that supports compact for syntax
