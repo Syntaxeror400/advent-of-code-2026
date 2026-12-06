@@ -20,16 +20,17 @@ std::vector<std::string> readAllFile(const std::string &filename);
 /**
  * Template generic print for an array type that supports compact for syntax
  */
-template <class X> inline void printArray(const X& array, int max_lines=-1){
+template <class X> inline void printArray(const X& array, int max_lines=-1, std::string end_char="\n"){
 	if( max_lines < 0 )
 		for( auto elem : array)
-			std::cout << elem << std::endl;
+			std::cout << elem << end_char;
 	else
 		for( auto elem : array){
-			std::cout << elem << std::endl;
+			std::cout << elem << end_char;
 			if( --max_lines <= 0 )
 				break;
 		}
+	std::cout << std::flush;
 }
 
 template <class X, class Y> inline void printMap(const std::map<X, Y>& m, int max_lines=-1){
