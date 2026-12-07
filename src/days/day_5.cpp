@@ -62,7 +62,7 @@ public:
 		}
 	}
 
-	void press(int& value){
+	void press(int& value) const {
 		switch(type){
 		case Type::append:
 			buttonAppend(value);
@@ -89,7 +89,28 @@ public:
 		}
 	}
 
-	string toString(){
+	bool canReduce() const{
+		switch(type){
+			case Type::append:
+				return false;
+			case Type::multiply:
+				return false;
+			case Type::divide:
+				return true;
+			case Type::octal:
+				return false;
+			case Type::replace:
+				return stoi(rplc_A) > stoi(rplc_B);
+			case Type::backspace:
+				return true;
+
+			default:
+			case Type::none:
+				return false;
+		}
+	}
+
+	string toString() const {
 		switch(type){
 		case Type::append:
 			return "["+to_string(A)+"]";
@@ -110,24 +131,24 @@ public:
 		}
 	}
 
-	friend ostream& operator<<(ostream& os, Button b){
+	friend ostream& operator<<(ostream& os, const Button& b){
 		return os << b.toString();
 	}
 
 private:
-	void buttonAppend(int& value){
+	void buttonAppend(int& value) const {
 		value = 10*value + A;
 	}
 
-	void buttonMultiply(int& value){
+	void buttonMultiply(int& value) const {
 		value = value*A;
 	}
 
-	void buttonDivide(int& value){
+	void buttonDivide(int& value) const {
 		value = value/A;
 	}
 
-	void buttonOctal(int& value){
+	void buttonOctal(int& value) const {
 		int ret = 0, max_pow = 1;
 
 		if(value < 8)
@@ -150,7 +171,7 @@ private:
 		value = ret;
 	}
 
-	void buttonReplace(int& value){
+	void buttonReplace(int& value) const {
 		string value_str = to_string(value), ret_str = "";
 		size_t i=0;
 
@@ -167,10 +188,23 @@ private:
 		value = stoi(ret_str);
 	}
 
-	void buttonBackspace(int& value){
+	void buttonBackspace(int& value) const {
 		value = value/10;
 	}
 };
+
+size_t exploreButtonPresses(const vector<Button>& buttons, set<int>& results, const Button& press_me, int value){
+	press_me.press(value);
+
+	if( value >= 1e4 || ! results.insert(value).second )
+		return 0;
+
+	size_t presses = 1;
+	for( const Button& b : buttons)
+		presses += exploreButtonPresses(buttons, results, b, value);
+
+	return presses;
+}
 
 int main(){
 	Chrono chrono;
@@ -208,9 +242,9 @@ int main(){
 		if( combinaison.size() < depth )
 			combinaison.push_back(0);
 
-		// Pressing buttons and
-		for(size_t i=0; i<depth; i++)
-			buttons[combinaison[i]].press(value);
+		// Pressing buttons
+		for(size_t i : combinaison)
+			buttons[i].press(value);
 
 		results.insert(value);
 
@@ -230,7 +264,24 @@ int main(){
 	for(int i : results)
 		sum += i;
 
-	cout << "Sum of all times obtainable with 3 button presses : " << sum << endl;
+	cout << "Sum of all times obtainable with "<<max_depth<<" button presses : " << sum << endl;
+	cout << "\tDone in " << chrono.getTime() << "s\n" << endl;
 
-	cout << "Done in " << chrono.getTime() << "s" << endl;
+	// Part 2
+	chrono.reset();
+	cout << "Exploring all button presses recursively" << endl;
+
+	results.clear();
+	results.insert(0);
+	size_t presses = 0;
+	for( const Button& b : buttons )
+		presses += exploreButtonPresses(buttons, results, b, 0);
+
+	sum = 0;
+	for(int i : results)
+		sum += i;
+
+	cout << "Maximum useful button presses : " << presses << endl;
+	cout << "Sum of all times obtainable : " << sum << endl;
+	cout << "\tDone in " << chrono.getTime() << "s" << endl;
 }
