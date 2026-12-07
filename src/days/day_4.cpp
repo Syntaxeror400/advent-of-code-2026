@@ -85,7 +85,7 @@ int bruteForceCode(const string& code, bool print = false){
 	return generator.size();
 }
 
-int smartBreak(const string& code, bool print=false){
+int smartBreak(const string& code, bool print_code = false, bool print_details=false){
 	map<char, vector<int>> positions, bases;
 	string generator;
 	bool failed = true;
@@ -106,7 +106,7 @@ int smartBreak(const string& code, bool print=false){
 		if( code[i] != wildcard )
 			positions[code[i]].push_back(i);
 
-	if(print){
+	if(print_details){
 		cout << "Code breakdown" << endl;
 		for( auto& e : positions ){
 			cout << e.first << " : ";
@@ -114,25 +114,16 @@ int smartBreak(const string& code, bool print=false){
 			cout << endl;
 		}
 	}
-	/* For each component c we now have a list of positions {i_c}
-	 * We need to find : the generator length n, a list of gen positions for each component {j_c}
-	 * Such that :
-	 *	- For all c, for all i in {i_c}, exists k, exists j in {j_c} : i = k*n + j
-	 */
 
 	length = components.size();
+	bases = positions;
 	while(failed){
 		failed = false;
 
 		// Reducing all positions to where there would be if the generator were of the given length
-		for( char c : components){
-			bases[c] = positions[c];
+		for( char c : components)
 			for(size_t i=0; i<positions[c].size(); i++ )
-				while( bases[c][i] > length )
-					bases[c][i] -= length;
-		}
-
-		// Should we remove duplicates ?
+				bases[c][i] = positions[c][i] % length;
 
 		// Looing for conflicts
 		for( char c_a : components ){
@@ -159,7 +150,7 @@ int smartBreak(const string& code, bool print=false){
 			length++;
 	}
 
-	if(print){
+	if(print_details){
 		cout << "Generator, length = "<<length<< endl;
 		for( auto& e : bases ){
 			cout << e.first << " : ";
@@ -174,7 +165,8 @@ int smartBreak(const string& code, bool print=false){
 		for(int pos : bases[c])
 			generator[pos] = c;
 
-	cout << generator << endl;
+	if(print_code)
+		cout << generator << endl;
 
 	return length;
 }
@@ -186,22 +178,30 @@ int main(){
 	vector<string> code_fragments = readAllFile(getInputName(4));	// Part 1
 
 	// Part 1
+	cout << "Code fragments : brute force" << endl;
 	int total_cost = 0;
 	for(string code : code_fragments )
 		total_cost += bruteForceCode(code);
 	cout << "Total cost of generating all codes fragments : " << total_cost << endl;
 	cout << "\t->Done in " << chrono.getTime() << " s" << endl;
 
+	chrono.reset();
+	cout << "Code fragments : smart break force" << endl;
+	total_cost = 0;
+	for(string code : code_fragments )
+		total_cost += smartBreak(code);
+	cout << "Total cost of generating all codes fragments : " << total_cost << endl;
+	cout << "\t->Done in " << chrono.getTime() << " s" << endl;
+
 	// Part 2
+	chrono.reset();
 	string full_code;
 	for(string code : code_fragments )
 		full_code+=code;
 
-	cout << "Cost of generating test code : " << smartBreak("rro???g?g?????r???????g???yy?v?o???vb?g???y??v?or????r?o????????r??v?r", true) << endl;
-	cout << "\t->Done in " << chrono.getTime() << " s" << endl;
+	// cout << "Cost of generating test code : " << smartBreak("rro???g?g?????r???????g???yy?v?o???vb?g???y??v?or????r?o????????r??v?r", true) << endl;
+	// cout << "\t->Done in " << chrono.getTime() << " s" << endl;
 
 	cout << "Cost of generating full code : " << smartBreak(full_code) << endl;
 	cout << "\t->Done in " << chrono.getTime() << " s" << endl;
-
-	cout << "Done in " << chrono.getTime() << " s" << endl;
 }
