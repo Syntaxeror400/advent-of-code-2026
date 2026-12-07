@@ -7,5 +7,5 @@ int main(){
 	Chrono chrono;
 	cout << "Advent Code - Day N !\n" << endl;
 
-	cout << "Done in " << chrono.getTime() << "vs" << endl;
+	cout << "Done in " << chrono.getTime() << "s" << endl;
 }
