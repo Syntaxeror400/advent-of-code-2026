@@ -46,3 +46,48 @@ template <class X, class Y> inline void printMap(const std::map<X, Y>& m, int ma
 				break;
 		}
 }
+
+struct Position{
+	int x, y;
+	bool is_set=false;
+
+	Position(int x=0, int y=0) : x(x), y(y) {}
+
+	friend Position operator+(Position lhv, const Position& rhv){
+		lhv += rhv;
+		return lhv;
+	}
+	Position& operator+=(const Position& other){
+		x+= other.x;
+		y+= other.y;
+		return *this;
+	}
+	friend Position operator-(Position lhv, const Position& rhv){
+		lhv -= rhv;
+		return lhv;
+	}
+	Position& operator-=(const Position& other){
+		x-= other.x;
+		y-= other.y;
+		return *this;
+	}
+
+	friend bool operator<(const Position& lhv, const Position& rhv){
+		if( lhv.x < rhv.x )
+			return true;
+		else if( lhv.x == rhv.x )
+			return lhv.y < rhv.y;
+		else
+			return false;
+	}
+	friend bool operator==(const Position& lhv, const Position& rhv){
+		return lhv.x == rhv.x && lhv.y == rhv.y;
+	}
+	friend bool operator!=(const Position& lhv, const Position& rhv){
+		return ! ( lhv == rhv );
+	}
+
+	friend std::ostream& operator<<(std::ostream& os, const Position& p){
+		return os << "{"<<p.x<<", "<<p.y<<"}";
+	}
+};
