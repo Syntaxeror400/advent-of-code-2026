@@ -17,10 +17,12 @@ std::vector<int> readIntList(const std::string &filename);
 // Retruns each line of a file as an item in an array
 std::vector<std::string> readAllFile(const std::string &filename);
 
+std::vector<std::string> splitString(const std::string& input, const std::string& delim=" ");
+
 /**
  * Template generic print for an array type that supports compact for syntax
  */
-template <class X> inline void printArray(const X& array, int max_lines=-1, std::string end_char="\n"){
+template <class X> inline void printArray(const X& array, int max_lines=-1, std::string end_char=" "){
 	if( max_lines < 0 )
 		for( auto elem : array)
 			std::cout << elem << end_char;
