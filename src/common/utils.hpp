@@ -72,6 +72,17 @@ struct Position{
 		return *this;
 	}
 
+	Position& operator*=(int fact){
+		x*= fact;
+		y*= fact;
+		return *this;
+	}
+	Position& operator/=(int fact){
+		x/= fact;
+		y/= fact;
+		return *this;
+	}
+
 	friend bool operator<(const Position& lhv, const Position& rhv){
 		if( lhv.x < rhv.x )
 			return true;
