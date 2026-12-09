@@ -115,13 +115,19 @@ public:
 
 			if(depends_on.size() != other.depends_on.size() )
 				return false;
-			for( size_t i=0; i<depends_on.size(); i++ )
-				if( depends_on[i] != other.depends_on[i] )
-					return false;
+
+			// For mirror the ordre matters
+			if( operation == mirror )
+				return depends_on[0] == other.depends_on[0] && depends_on[1] == other.depends_on[1];
+
+			// Not for average
+			if( operation == average )
+				return (depends_on[0] == other.depends_on[0] && depends_on[1] == other.depends_on[1])
+					|| (depends_on[1] == other.depends_on[0] && depends_on[0] == other.depends_on[1]);
 
 			// Relative nodes need one extra check
 			if( operation == relative )
-				return position == other.position;
+				return depends_on[0]==other.depends_on[0] && position == other.position;
 
 			return true;
 		}
@@ -252,24 +258,26 @@ private :
 	}
 };
 
-vector<string> resolveAllNeeded(map<string, Instruction>& program, string target){
+set<string> resolveAllNeeded(map<string, Instruction>& program, string target, set<string> visited = {}){
 	if( program.at(target).isResolved() )
 		return {};
 
+	if( ! visited.insert(target).second )
+		return {target};
+
 	vector<Instruction> required {};
-	vector<string> missing {}, temp;
+	set<string> missing {}, temp;
 	for( string deps : program.at(target).getDepedencies() ){
 		if( program.count(deps) == 0 )
-			missing.push_back(deps);
+			missing.insert(deps);
 		else{
 			if( ! program.at(deps).isResolved() )
-				temp = resolveAllNeeded(program, deps);
+				temp = resolveAllNeeded(program, deps, visited);
 
 			if( temp.size() == 0 )
 				required.push_back(program.at(deps));
 			else
-				for( auto& s : temp )
-					missing.push_back(s);
+				missing.insert(temp.begin(), temp.end());
 		}
 	}
 
@@ -280,20 +288,52 @@ vector<string> resolveAllNeeded(map<string, Instruction>& program, string target
 	return {};
 }
 
-void clearImportant(map<string, Instruction>& program, set<string> keep , set<string> default_keep = {"SHOVEL", "X"}){
-	for(auto inst : program)
-		if( keep.count(inst.first) == 0 && default_keep.count(inst.first) == 0 )
-			inst.second.is_important = false;
+set<string> always_important = {};
+
+void setAlwaysImportant(const map<string, Instruction>& program, const vector<Instruction>& overflow, bool reset = false){
+	map<string, int> nb_of_appearance;
+
+	for( const auto& elem : program ){
+		nb_of_appearance[elem.first]++;
+
+		if( reset || ! elem.second.is_important )
+			for( const string& dep : elem.second.getDepedencies() )
+				nb_of_appearance[dep]++;
+	}
+	for( const Instruction& inst : overflow ){
+		nb_of_appearance[inst.getName()]++;
+		for( const string& dep : inst.getDepedencies() )
+			nb_of_appearance[dep]++;
+	}
+
+	always_important.clear();
+	for(const auto& item : nb_of_appearance )
+		if(item.second <= 1)
+			always_important.insert(item.first);
+}
+
+void resetImportant(map<string, Instruction>& program){
+	for(auto& inst : program)
+		inst.second.is_important = always_important.count(inst.first) > 0;
+}
+
+void test(map<string, Instruction>& program, vector<Instruction>& overflow){
+	size_t old_size = 0, old_old_size;
+	setAlwaysImportant(program, overflow, true);
+	do{
+		old_old_size = old_size;
+		old_size = always_important.size();
+		setAlwaysImportant(program, overflow);
+		resetImportant(program);
+	}while(always_important.size() != old_size && always_important.size() != old_old_size);
 }
 
 void moveInstructionToProgram(map<string, Instruction>& program, vector<Instruction>& overflow, vector<Instruction>::iterator& it){
 	program.insert({it->getName(), *it});
-	program.at(it->getName()).is_important = true;
-	clearImportant(program, {it->getName()});
 	it = overflow.erase(it);
 }
 
-void consolidateProgram(map<string, Instruction>& program, vector<Instruction>& overflow, string dep){
+void consolidateProgram(map<string, Instruction>& program, vector<Instruction>& overflow, string dep, bool print=true){
 	if( program.count(dep) > 0)
 		throw runtime_error("Trying to redefine an existing node");
 
@@ -301,6 +341,8 @@ void consolidateProgram(map<string, Instruction>& program, vector<Instruction>& 
 		// First step : Do we have a matching instruction in the overflow ?
 		for( auto it = overflow.begin(); it != overflow.end(); it++)
 			if( it->getName() == dep ){
+				if(print)
+					cout << "Added : "<< *it << endl;
 				moveInstructionToProgram(program, overflow, it);
 				return;
 			}
@@ -310,6 +352,8 @@ void consolidateProgram(map<string, Instruction>& program, vector<Instruction>& 
 		for( auto it = overflow.begin(); it != overflow.end(); it++)
 			if( it->dependsOn(dep) && it->getOperation() == Instruction::relative){
 					it->redefine();
+					if(print)
+						cout << "Added* : "<< *it << endl;
 					moveInstructionToProgram(program, overflow, it);
 					return;
 				}
@@ -318,6 +362,8 @@ void consolidateProgram(map<string, Instruction>& program, vector<Instruction>& 
 		for( auto it = overflow.begin(); it != overflow.end(); it++)
 			if( it->dependsOn(dep) && it->getOperation() != Instruction::relative){
 					it->redefine(it->getDepedencies()[0] != dep);
+					if(print)
+						cout << "Added* : "<< *it << endl;
 					moveInstructionToProgram(program, overflow, it);
 					return;
 				}
@@ -328,7 +374,7 @@ void consolidateProgram(map<string, Instruction>& program, vector<Instruction>& 
 	prog_it it = program.begin();
 	vector<prog_it> candidates {};
 	while( it != program.end() ){
-		if( !(it->second.isResolved() || it->second.is_important || ! it->second.dependsOn(dep)) )
+		if( ! it->second.isResolved() && ! it->second.is_important && it->second.dependsOn(dep) )
 			candidates.push_back(it);
 		it++;
 	}
@@ -338,17 +384,17 @@ void consolidateProgram(map<string, Instruction>& program, vector<Instruction>& 
 
 	size_t to_use = 0;
 	if( candidates.size() > 1 ){
-		cout << "Multiple candidates : "<< endl;
-
-		for( auto& it : candidates )
-			cout <<"\t"<< it->second << endl;
+		if(print){
+			cout << "\tMultiple candidates : "<< endl;
+			for( auto& it : candidates )
+				cout <<"\t\t"<< it->second << endl;
+		}
 
 		for(size_t i=0; i<candidates.size(); i++){
 			if( candidates[i]->second.getOperation() == Instruction::relative ){
 				to_use = i;
 				break;
 			}
-
 			bool broke = false;
 			for( const string& s : candidates[i]->second.getDepedencies() ){
 				if( s != dep && program.count(s) > 0 && program.at(s).isResolved() ){
@@ -360,17 +406,24 @@ void consolidateProgram(map<string, Instruction>& program, vector<Instruction>& 
 					break;
 			}
 		}
-
-		cout << "Selected : "<< endl;
-		cout <<"\t"<<candidates[to_use]->second << endl;
+		if(print){
+			cout <<"\tSelected : "<< endl;
+			cout <<"\t\t"<<candidates[to_use]->second << endl;
+		}
 	}
 
 	Instruction new_line = candidates[to_use]->second;
+	if(print)
+		cout <<"Modified "<<new_line;
+
 	if( new_line.getOperation() == Instruction::relative)
 		new_line.redefine();
 	else
 		new_line.redefine(new_line.getDepedencies()[0] != dep);
 	new_line.is_important = true;
+
+	if(print)
+		cout << "\tto\t"<<new_line << endl;
 
 	program.erase(candidates[to_use]);
 	program.insert( {new_line.getName(), new_line} );
@@ -401,7 +454,7 @@ void importFromOverflow(map<string, Instruction>& program, vector<Instruction>& 
 	}
 }
 
-bool cleanupEqualities(map<string, Instruction>& program, vector<Instruction>& overflow){
+bool cleanupEqualities(map<string, Instruction>& program, vector<Instruction>& overflow, bool print = false){
 	string name_A, name_B;
 	bool needs_cleaning, overflow_deletion, did_someting = false;
 
@@ -440,15 +493,17 @@ bool cleanupEqualities(map<string, Instruction>& program, vector<Instruction>& o
 		if( needs_cleaning ){
 			did_someting = true;
 
-			cout << "Removing : " << name_A <<" and keeping "<<name_B << endl;
-			cout << "Program :" << endl;
-			cout <<"\t"<< program.at(name_A) << endl;
-			cout <<"\t"<< program.at(name_B) << endl;
-			cout << "Overflow :" << endl;
-			for(string s : {name_A, name_B})
-				for(const Instruction& inst : overflow)
-					if( inst.getName() == s )
-						cout <<"\t"<< inst << endl;
+			if(print){
+				cout << "Removing"<<(overflow_deletion ? "(from overflow)":"")<<" : " << name_A <<" and keeping "<<name_B << endl;
+				cout << "Program :" << endl;
+				cout <<"\t"<< program.at(name_A) << endl;
+				cout <<"\t"<< program.at(name_B) << endl;
+				cout << "Overflow :" << endl;
+				for(string s : {name_A, name_B})
+					for(const Instruction& inst : overflow)
+						if( inst.getName() == s )
+							cout <<"\t"<< inst << endl;
+			}
 
 			if( !overflow_deletion )
 				program.erase(name_A);
@@ -459,7 +514,8 @@ bool cleanupEqualities(map<string, Instruction>& program, vector<Instruction>& o
 							throw runtime_error("Cannont decide which entry to remove");
 
 						swap(name_A, name_B);
-						cout << "Swapped A and B \n" << endl;
+						if(print)
+							cout << "Swapped A and B \n" << endl;
 					}
 
 					overflow.push_back(program.at(name_A));
@@ -498,7 +554,7 @@ bool cleanupEqualities(map<string, Instruction>& program, vector<Instruction>& o
 	return did_someting;
 }
 
-void printDeps(map<string, Instruction>& program, const string& target){
+void printDeps(const map<string, Instruction>& program, const string& target){
 	if(program.count(target) == 0){
 		cout << target << " = unknown" << endl;
 		return;
@@ -554,35 +610,55 @@ int main(){
 	cout << "\nConsolidating program"<< endl;
 	cout << "Size before : "<<program.size()<<" + "<<overflow.size()<< endl;
 	importFromOverflow(program, overflow);
-	// Preventing redefinition of certain instructions
-	program.at("SHOVEL").is_important = true;
-	program.at("X").is_important = true;
 	cleanupEqualities(program, overflow);
 	importFromOverflow(program, overflow);
 	cout << "Size after : "<<program.size()<<" + "<<overflow.size()<< endl;
+	setAlwaysImportant(program, overflow, true);
+	resetImportant(program);
 
-	cout << "\nComputing X coordinates : " << endl;
+	// Making sure all important instructions are in the program
+	vector<Instruction>::iterator it = overflow.begin();
+	while (it != overflow.end()) {
+		if( always_important.count(it->getName()) > 0 )
+			moveInstructionToProgram(program, overflow, it);
+		else
+			for( const string& s : it->getDepedencies() )
+				if( always_important.count(s) > 0 ){
+					it->redefine( it->getDepedencies()[0] != s );
+					moveInstructionToProgram(program, overflow, it);
+					break;
+				}
+		it++;
+	}
+	resetImportant(program);
+
+	cout << "\nComputing X coordinates" << endl;
 	bool failed = true;
-	vector<string> missing = {};
+	set<string> missing;
 	int failed_updates;
 
 	while( failed ){
 		missing = resolveAllNeeded(program, "X");
+		cout <<"Missing instructions : "<< missing.size() << endl;
 
 		if( missing.size() > 0 ){
 			failed_updates = 0;
 
 			for(const string& dep : missing){
 				try{
-					consolidateProgram(program, overflow, dep);
-					if( cleanupEqualities(program, overflow) )
-						clearImportant(program, {});
+					consolidateProgram(program, overflow, dep, false);
+					test(program, overflow);
+					if( cleanupEqualities(program, overflow, false) ){
+						setAlwaysImportant(program, overflow, true);
+						resetImportant(program);
+					}
 				}catch(runtime_error& e){
-					cout << e.what() << endl;
+					// cout << e.what() << endl;
 					failed_updates++;
 				}
 			}
 			if( failed_updates == missing.size() ){
+				cout << "Could not fix any issues amongst "<< failed_updates <<", aborting" << endl;
 				failed = true;
 				break;
 			}
@@ -605,7 +681,7 @@ int main(){
 		return -1;
 	}
 
-	cout << program.at("X").getPosition() << endl;
+	cout <<"\nX : "<< program.at("X").getPosition() << endl;
 
 	cout << "Done in " << chrono.getTime() << "s" << endl;
 }
