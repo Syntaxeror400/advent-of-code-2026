@@ -77,10 +77,18 @@ struct Position{
 		y*= fact;
 		return *this;
 	}
+	friend Position operator*(int fact, Position p){
+		p *= fact;
+		return p;
+	}
 	Position& operator/=(int fact){
 		x/= fact;
 		y/= fact;
 		return *this;
+	}
+	friend Position operator/(Position p, int fact){
+		p /= fact;
+		return p;
 	}
 
 	friend bool operator<(const Position& lhv, const Position& rhv){
