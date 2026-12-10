@@ -4,8 +4,10 @@
 #include <bitset>
 #include <cstddef>
 #include <ostream>
+#include <set>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace std;
@@ -69,20 +71,6 @@ public:
 		ret.bits = ~ret.bits;
 		return ret;
 	}
-	// // Direction wise not
-	// Connection operator!() const {
-	// 	Connection ret;
-	// 	if( up() != down() ){
-	// 		ret.up(!up());
-	// 		ret.down(!down());
-	// 	}
-	// 	if( left() != right() ){
-	// 		ret.left(!left());
-	// 		ret.right(!right());
-	// 	}
-
-	// 	return ret;
-	// }
 
 	Connection& operator|=(const Connection& other){
 		bits |= other.bits;
@@ -125,7 +113,7 @@ public:
 	}
 
 	bool contains(const Connection& other) const {
-		return (*this & other) == *this;
+		return (*this & other) == other ;
 	}
 
 	friend ostream& operator<<(ostream& os, const Connection& conn){
@@ -174,6 +162,8 @@ struct Tile{
 		top_to_left,
 	};
 
+	static const vector<Type> connected_tiles;
+
 	static char typeToChar(Type t){
 		switch (t) {
 			case obstruction:
@@ -217,6 +207,28 @@ struct Tile{
 
 		string e_msg {c};
 		throw runtime_error("Cannot convert char "+e_msg+" to Tile::Type");
+	}
+
+	static Connection getConnection(Type t) {
+		switch (t) {
+			case horizontal:
+				return Connection::RIGHT | Connection::LEFT;
+			case vertical:
+				return Connection::UP | Connection::DOWN;
+			case bot_to_right:
+				return Connection::DOWN | Connection::RIGHT;
+			case bot_to_left:
+				return Connection::DOWN | Connection::LEFT;
+			case top_to_right:
+				return Connection::UP | Connection::RIGHT;
+			case top_to_left:
+				return Connection::UP | Connection::LEFT;
+
+			default:
+			case obstruction:
+			case scratched:
+				return Connection();	// None
+		}
 	}
 
 	Type type;
@@ -269,35 +281,15 @@ struct Tile{
 	bool canConnectTo(Connection conn) const {
 		if(conn.count() == 0)
 			return false;
-
-		switch (type) {
-			case scratched:
-				return true;
-
-			case horizontal:
-				return conn.contains(Connection::LEFT) || conn.contains(Connection::RIGHT);
-			case vertical:
-				return conn.contains(Connection::UP) || conn.contains(Connection::DOWN);
-
-			case bot_to_right:
-				return conn.contains(Connection::DOWN) || conn.contains(Connection::RIGHT);
-			case bot_to_left:
-				return conn.contains(Connection::DOWN) || conn.contains(Connection::LEFT);
-			case top_to_right:
-				return conn.contains(Connection::UP) || conn.contains(Connection::RIGHT);
-			case top_to_left:
-				return conn.contains(Connection::UP) || conn.contains(Connection::LEFT);
-
-			default:
-			case obstruction:
-				return false;
-		}
+		return type == scratched || getConnection(type).contains(conn);
 	}
 
 	friend ostream& operator<<(ostream& os, const Tile& t){
 		return os << typeToChar(t.type);
 	}
 };
+
+const vector<Tile::Type> Tile::connected_tiles {horizontal,vertical,bot_to_right,bot_to_left,top_to_right,top_to_left};
 
 class Board{
 	vector<vector<Tile>> tiles;
@@ -323,28 +315,27 @@ public:
 	}
 
 	void fillMissingTiles(){
-		Connection free_slots;
 		bool modified = false;
-
 		do{
 			modified = false;
-			for( size_t y=0; y<size_y; y++ )		// y is lines
-				for( size_t x=0; x<size_x; x++ )	// x is columns
-					if( tiles[y][x].type == Tile::scratched ){
-						free_slots = countFreeConnections(x, y, true);
-						if( free_slots.count() == 2 ){
-							tiles[y][x].connect(free_slots);
-							modified = true;
-							continue;
-						}
-
-						free_slots = countFreeConnections(x, y);
-						if( free_slots.count() == 2 ){
-							tiles[y][x].connect(free_slots);
-							modified = true;
-						}
-					}
+			for( size_t y=0; y<size_y; y++ )
+				for( size_t x=0; x<size_x; x++ )
+					if( tiles[y][x].type == Tile::scratched )
+						modified = setIfPossible(x,y) || modified;
 		}while(modified);
+	}
+
+	void comleteCircuit(){
+		set<pair<int,int>> visited;
+
+		for( size_t y=0; y<size_y; y++ )
+			for( size_t x=0; x<size_x; x++ )
+				if(tiles[y][x].type == Tile::scratched){
+					if(! fillFromTile(x, y, visited) )
+						throw runtime_error("Could not solve board from "+to_string(x)+", "+to_string(y));
+					else
+					 	return;
+				}
 	}
 
 	long getCost() const {
@@ -355,6 +346,15 @@ public:
 				total_cost += multiplier * tiles[y][x].getCost();
 			}
 		return total_cost;
+	}
+
+	size_t countScratched() const {
+		size_t ret = 0;
+		for( size_t y=0; y<size_y; y++ )
+			for( size_t x=0; x<size_x; x++ )
+				if(tiles[y][x].type == Tile::scratched)
+					ret++;
+		return ret;
 	}
 
 	friend ostream& operator<<(ostream& os, const Board& b){
@@ -382,6 +382,163 @@ private:
 		}
 
 		return ret;
+	}
+
+	bool setIfPossible(size_t x, size_t y){
+		Connection free_slots = countFreeConnections(x, y, true);
+		if( free_slots.count() == 2 ){
+			tiles[y][x].connect(free_slots);
+			return true;
+		}
+		free_slots = countFreeConnections(x, y);
+		if( free_slots.count() == 2 ){
+			tiles[y][x].connect(free_slots);
+			return true;
+		}
+
+		return false;
+	}
+
+	bool fillFromTile(int x, int y, set<pair<int,int>>& visited){
+		if( tiles[y][x].type != Tile::scratched)
+			throw logic_error("Cannot fillFromTile on a non-scratched tile");
+
+		visited.insert({x,y});
+
+		if( setIfPossible(x, y) ){
+			// cout <<"*"<< x <<", "<< y << endl;
+			// cout << *this << endl;
+			if( propagate(x, y, visited) )
+				return true;
+			else{
+				tiles[y][x].type = Tile::scratched;
+				visited.erase({x,y});
+				return false;
+			}
+		}else{
+			bool success = false;
+			Connection free_slots = countFreeConnections(x, y);
+
+			for(const Tile::Type& t : Tile::connected_tiles)
+				if( free_slots.contains( Tile::getConnection(t) ) ){
+					tiles[y][x].type = t;
+
+					for(Connection conn : Connection::cardinals){
+						success = true;
+						pair<int,int> delta = Connection::as_directions.at(conn);
+						if(
+							x + delta.first >= 0 && x + delta.first < size_x &&
+							y + delta.second >= 0 && y + delta.second < size_y &&
+							tiles[y + delta.second][x + delta.first].type != Tile::scratched &&
+							tiles[y + delta.second][x + delta.first].canConnectTo(Connection::opposites.at(conn)) &&
+							! tiles[y][x].canConnectTo(conn)
+						){
+							success = false;
+							break;
+						}
+						if( ! success )
+							break;
+					}
+					success = false;
+
+					// cout << x <<", "<< y << endl;
+					// cout << *this << endl;
+
+					if( propagate(x, y, visited) ){
+						success = true;
+						break;
+					}
+				}
+
+			if( ! success ){
+				tiles[y][x].type = Tile::scratched;
+				visited.erase({x,y});
+			}
+
+			return success;
+		}
+	}
+
+	bool propagate(int x, int y, set<pair<int,int>>& visited){
+		bool success;
+		set<pair<int,int>> modified {};
+		set<pair<int,int>> explored {};
+
+		success = true;
+		while( getNextScratchedTile(x, y, visited, explored) ){
+			if( fillFromTile(x, y, visited) )
+				modified.insert({x,y});
+			else{
+				success = false;
+				break;
+			}
+		}
+
+		if( success )
+			success = checkGrid();
+
+		if( ! success ){
+			for(const auto& p : modified){
+				tiles[p.second][p.first].type = Tile::scratched;
+				visited.erase({p.first, p.second});
+			}
+			for(const auto& p : explored)
+				visited.erase({p.first, p.second});
+		}
+
+		return success;
+	}
+
+	bool getNextScratchedTile(int& x, int& y, set<pair<int,int>>& visited, set<pair<int,int>>& explored){
+		if( tiles[y][x].type == Tile::scratched || tiles[y][x].type == Tile::obstruction)
+			throw logic_error("Cannot getNextScratchedTile from a non-connected tile");
+
+		for(Connection conn : Connection::cardinals)
+			if( tiles[y][x].canConnectTo(conn) ){
+				pair<int,int> delta = Connection::as_directions.at(conn);
+				if(
+					x + delta.first >= 0 && x + delta.first < size_x &&
+					y + delta.second >= 0 && y + delta.second < size_y
+				){
+					if( tiles[y + delta.second][x + delta.first].type == Tile::scratched ){
+						x += delta.first;
+						y += delta.second;
+						return true;
+					}else if( visited.insert({x+delta.first, y+delta.second}).second ){
+						x += delta.first;
+						y += delta.second;
+						explored.insert({x,y});
+						return getNextScratchedTile(x, y, visited, explored);
+					}
+				}
+			}
+
+		// All possibilities explored
+		return false;
+	}
+
+	bool checkGrid() const {
+		// cout << "Dead end" << endl;
+		if( countScratched() != 0 )
+			return false;
+
+		// cout << "Checking all connections" << endl;
+
+		for( size_t y=0; y<size_y; y++ )
+			for( size_t x=0; x<size_x; x++ )
+				if( tiles[y][x].type != Tile::obstruction )
+					for(Connection conn : Connection::cardinals)
+						if( tiles[y][x].canConnectTo(conn) ){
+							pair<int,int> delta = Connection::as_directions.at(conn);
+							if(
+								x + delta.first < 0 && x + delta.first >= size_x ||
+								y + delta.second < 0 && y + delta.second >= size_y ||
+								! tiles[y + delta.second][x + delta.first].canConnectTo( Connection::opposites.at(conn))
+							)
+								return false;
+						}
+
+		return true;
 	}
 };
 
@@ -436,6 +593,42 @@ int main(){
 	full_board.fillMissingTiles();
 	// cout << full_board;
 	cout << "Puzzle partial print time : "<< full_board.getCost() << endl;
+	cout << "Done in " << chrono.getTime() << "s" << endl;
+
+	Board mahe_board (readAllFile("input_9_mahe.txt"));
+	cout << "\nImport of Mahe's puzzle :" << endl;
+	// cout << mahe_board;
+	cout << "Partial resolution of Mahe's puzzle :" << endl;
+	mahe_board.fillMissingTiles();
+	// cout << mahe_board;
+	cout << "Mahe's puzzle partial print time : "<< mahe_board.getCost() << endl;
+	cout << "Done in " << chrono.getTime() << "s" << endl;
+
+
+	// Part 2
+	chrono.reset();
+
+	cout << "\n\nFull resolution of small test :" << endl;
+	small_board.comleteCircuit();
+	cout << small_board;
+	cout << "Small test full print time : "<< small_board.getCost() << endl;
+
+	cout << "\nFull resolution of big test :" << endl;
+	big_board.comleteCircuit();
+	cout << big_board;
+	cout << "Big test full print time : "<< big_board.getCost() << endl;
+
+	cout << "\nFull resolution of puzzle :" << endl;
+	cout << full_board.countScratched() << " scratched nodes to determine" << endl;
+	full_board.comleteCircuit();
+	// cout << full_board;
+	cout << "Puzzle full print time : "<< full_board.getCost() << endl;
+
+	cout << "\nFull resolution of Mahe's puzzle :" << endl;
+	cout << mahe_board.countScratched() << " scratched nodes to determine" << endl;
+	mahe_board.comleteCircuit();
+	// cout << mahe_board;
+	cout << "Mahe's puzzle full print time : "<< full_board.getCost() << endl;
 
 	cout << "Done in " << chrono.getTime() << "s" << endl;
 }
